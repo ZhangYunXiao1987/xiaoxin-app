@@ -9,6 +9,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart';
 import '../../utils/logger.dart';
 import '../../utils/constants.dart';
 import '../settings/config_service.dart';
+import '../settings/keyword_config_service.dart';
 
 /// Sherpa-ONNX 管理器（单例）
 class SherpaOnnxManager {
@@ -61,18 +62,22 @@ class SherpaOnnxManager {
       'assets/models/joiner-epoch-12-avg-2-chunk-16-left-64.onnx',
       'assets/models/silero_vad.onnx',
       'assets/models/tokens.txt',
-      'assets/models/keywords.txt',
     ];
 
     for (final assetPath in modelFiles) {
       await _copyAssetToFile(assetPath);
     }
 
+    final keywordsPath = await KeywordConfigService.instance
+        .ensureRuntimeKeywordsFile();
+
     final appDir = await getApplicationDocumentsDirectory();
     _modelsDir = '${appDir.path}/sherpa_models';
 
     final duration = DateTime.now().difference(startTime);
-    AppLogger.i('Model files copied in ${duration.inMilliseconds}ms');
+    AppLogger.i(
+      'Model files copied in ${duration.inMilliseconds}ms, keywords=$keywordsPath',
+    );
   }
 
   /// 初始化 Sherpa-ONNX
@@ -120,12 +125,14 @@ class SherpaOnnxManager {
   Future<void> _initializeKws() async {
     final audioConfig = ConfigService.instance.audioConfig;
     final micSampleRate = audioConfig.micSampleRate;
-    AppLogger.d('Initializing KWS with sampleRate=$micSampleRate, '
-        'keywordsScore=${audioConfig.keywordsScore}, keywordsThreshold=${audioConfig.keywordsThreshold}...');
+    AppLogger.d(
+      'Initializing KWS with sampleRate=$micSampleRate, '
+      'keywordsScore=${audioConfig.keywordsScore}, keywordsThreshold=${audioConfig.keywordsThreshold}...',
+    );
 
     final kwsConfig = KeywordSpotterConfig(
       feat: FeatureConfig(
-        sampleRate: micSampleRate,  // 跟随麦克风采样率
+        sampleRate: micSampleRate, // 跟随麦克风采样率
         featureDim: 80,
       ),
       model: OnlineModelConfig(
@@ -153,9 +160,11 @@ class SherpaOnnxManager {
   /// 初始化 VAD（语音活动检测）
   Future<void> _initializeVad() async {
     final audioConfig = ConfigService.instance.audioConfig;
-    AppLogger.d('Initializing VAD with threshold=${audioConfig.vadThreshold}, '
-        'silence=${audioConfig.minSilenceDuration}s, speech=${audioConfig.minSpeechDuration}s, '
-        'windowSize=${audioConfig.vadWindowSize}...');
+    AppLogger.d(
+      'Initializing VAD with threshold=${audioConfig.vadThreshold}, '
+      'silence=${audioConfig.minSilenceDuration}s, speech=${audioConfig.minSpeechDuration}s, '
+      'windowSize=${audioConfig.vadWindowSize}...',
+    );
 
     final vadConfig = VadModelConfig(
       sileroVad: SileroVadModelConfig(
@@ -171,10 +180,7 @@ class SherpaOnnxManager {
       provider: 'cpu',
     );
 
-    _vad = VoiceActivityDetector(
-      config: vadConfig,
-      bufferSizeInSeconds: 30.0,
-    );
+    _vad = VoiceActivityDetector(config: vadConfig, bufferSizeInSeconds: 30.0);
 
     AppLogger.i('VAD initialized');
   }

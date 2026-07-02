@@ -1,5 +1,5 @@
 /// XiaoXin APP - 设置页面
-/// 采用 Tab 布局：环境配置 | 设备与安全 | 应用锁定
+/// 采用 Tab 布局：环境配置 | 语音配置 | 设备与安全
 library;
 
 import 'dart:convert';
@@ -8,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../models/audio_config.dart';
 import '../../models/environment_config.dart';
 import '../../modules/settings/config_service.dart';
+import '../../modules/settings/keyword_config_service.dart';
 import '../../modules/ota/ota_service.dart';
 import '../../utils/constants.dart';
 import '../../utils/logger.dart';
@@ -26,26 +27,28 @@ class _SettingsPageState extends State<SettingsPage>
   late TabController _tabController;
   Environment _selectedEnvironment = Environment.test;
   bool _isLoading = false;
+  bool _isKeywordsLoading = true;
 
   // 环境配置控制器
   final Map<Environment, _EnvControllers> _envControllers = {};
   final TextEditingController _deviceIdController = TextEditingController();
-  final TextEditingController _customDeviceNameController = TextEditingController();
+  final TextEditingController _customDeviceNameController =
+      TextEditingController();
   final TextEditingController _authCodeController = TextEditingController();
-  final TextEditingController _businessParamsController = TextEditingController();
-
-
+  final TextEditingController _businessParamsController =
+      TextEditingController();
+  final TextEditingController _keywordsController = TextEditingController();
 
   // 音频配置
   int _selectedSampleRate = AudioConfig.opusSampleRate;
-  
+
   // VAD 参数
   double _vadThreshold = AppConstants.vadThreshold;
   double _minSilenceDuration = AppConstants.minSilenceDuration;
   double _minSpeechDuration = AppConstants.minSpeechDuration;
   int _vadWindowSize = AppConstants.vadWindowSize;
   int _vadPreCacheDurationMs = AppConstants.vadPreCacheDurationMs;
-  
+
   // KWS 参数
   double _keywordsScore = AppConstants.keywordsScore;
   double _keywordsThreshold = AppConstants.keywordsThreshold;
@@ -53,9 +56,10 @@ class _SettingsPageState extends State<SettingsPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _initControllers();
     _loadSettings();
+    _loadKeywords();
   }
 
   void _initControllers() {
@@ -99,7 +103,43 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
+  Future<void> _loadKeywords() async {
+    try {
+      final text = await KeywordConfigService.instance
+          .loadEditableKeywordsText();
+      if (mounted) {
+        setState(() {
+          _keywordsController.text = text;
+          _isKeywordsLoading = false;
+        });
+      }
+    } catch (e, stackTrace) {
+      AppLogger.e('Failed to load keywords', e, stackTrace);
+      if (mounted) {
+        setState(() => _isKeywordsLoading = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('热词加载失败: $e')));
+      }
+    }
+  }
 
+  Future<void> _restoreDefaultKeywordsToEditor() async {
+    try {
+      final text = await KeywordConfigService.instance
+          .loadDefaultKeywordsText();
+      if (mounted) {
+        setState(() => _keywordsController.text = text);
+      }
+    } catch (e, stackTrace) {
+      AppLogger.e('Failed to restore default keywords', e, stackTrace);
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('恢复默认热词失败: $e')));
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -108,6 +148,7 @@ class _SettingsPageState extends State<SettingsPage>
     _customDeviceNameController.dispose();
     _authCodeController.dispose();
     _businessParamsController.dispose();
+    _keywordsController.dispose();
     for (final c in _envControllers.values) {
       c.dispose();
     }
@@ -121,8 +162,10 @@ class _SettingsPageState extends State<SettingsPage>
         title: const Text('设置'),
         bottom: TabBar(
           controller: _tabController,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
           tabs: [
             const Tab(text: '环境配置'),
+            const Tab(text: '语音配置'),
             const Tab(text: '设备与安全'),
           ],
         ),
@@ -141,6 +184,7 @@ class _SettingsPageState extends State<SettingsPage>
               controller: _tabController,
               children: [
                 _buildEnvConfigTab(),
+                _buildVoiceConfigTab(),
                 _buildDeviceSecurityTab(),
               ],
             ),
@@ -152,7 +196,7 @@ class _SettingsPageState extends State<SettingsPage>
               color: Theme.of(context).scaffoldBackgroundColor,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black12,
+                  color: Colors.black.withValues(alpha: 0.1),
                   blurRadius: 4,
                   offset: const Offset(0, -2),
                 ),
@@ -161,7 +205,9 @@ class _SettingsPageState extends State<SettingsPage>
             child: SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: _isLoading ? null : _saveSettings,
+                onPressed: (_isLoading || _isKeywordsLoading)
+                    ? null
+                    : _saveSettings,
                 icon: _isLoading
                     ? const SizedBox(
                         width: 18,
@@ -169,7 +215,7 @@ class _SettingsPageState extends State<SettingsPage>
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.save, size: 18),
-                label: const Text('保存配置'),
+                label: const Text('保存全部配置'),
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
@@ -203,12 +249,15 @@ class _SettingsPageState extends State<SettingsPage>
         const SizedBox(height: 8),
 
         // 生效中的配置
-        _buildCompactSection('生效中的配置', Column(
-          children: [
-            _buildInfoRow('WebSocket', config.effectiveWsUrl ?? '未配置'),
-            _buildInfoRow('H5 页面', config.effectiveH5Url ?? '默认 Demo'),
-          ],
-        )),
+        _buildCompactSection(
+          '生效中的配置',
+          Column(
+            children: [
+              _buildInfoRow('WebSocket', config.effectiveWsUrl ?? '未配置'),
+              _buildInfoRow('H5 页面', config.effectiveH5Url ?? '默认 Demo'),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -225,9 +274,7 @@ class _SettingsPageState extends State<SettingsPage>
       onSelectionChanged: (selected) {
         setState(() => _selectedEnvironment = selected.first);
       },
-      style: ButtonStyle(
-        visualDensity: VisualDensity.compact,
-      ),
+      style: ButtonStyle(visualDensity: VisualDensity.compact),
     );
   }
 
@@ -262,157 +309,221 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         const SizedBox(width: 8),
         Text(
-          isActivated ? '已激活' : (hasCode ? '待激活: ${ota.activationCode}' : '未检查'),
+          isActivated
+              ? '已激活'
+              : (hasCode ? '待激活: ${ota.activationCode}' : '未检查'),
           style: const TextStyle(fontSize: 13),
         ),
       ],
     );
   }
 
-  // ========== Tab 2: 设备与安全 ==========
+  // ========== Tab 2: 语音配置 ==========
+  Widget _buildVoiceConfigTab() {
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        // 音频配置
+        _buildCompactSection(
+          '音频配置',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.mic, size: 16, color: Colors.blue.shade700),
+                  const SizedBox(width: 6),
+                  const Expanded(
+                    child: Text(
+                      '适配不同设备的麦克风特性',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _buildSampleRateSelector(),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+
+        // VAD 参数
+        _buildCompactSection(
+          'VAD 参数（语音活动检测）',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '安静环境: 阈值0.5, 静音500ms | 嘈杂环境: 阈值0.8, 静音1000ms',
+                style: TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+              const SizedBox(height: 8),
+              _buildParamInputRow(
+                'VAD 阈值',
+                _vadThreshold.toString(),
+                '低=灵敏，高=严格，范围 0.3~0.9',
+                (v) => setState(
+                  () => _vadThreshold = double.tryParse(v) ?? _vadThreshold,
+                ),
+              ),
+              _buildParamInputRow(
+                '静音时长 (ms)',
+                (_minSilenceDuration * 1000).round().toString(),
+                '说完后等待时间，范围 300~2000',
+                (v) => setState(
+                  () => _minSilenceDuration = (int.tryParse(v) ?? 600) / 1000,
+                ),
+              ),
+              _buildParamInputRow(
+                '语音时长 (ms)',
+                (_minSpeechDuration * 1000).round().toString(),
+                '最小有效语音长度，范围 100~600',
+                (v) => setState(
+                  () => _minSpeechDuration = (int.tryParse(v) ?? 500) / 1000,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+
+        // KWS 参数
+        _buildCompactSection(
+          'KWS 参数（热词唤醒）',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '播放期间打断: 分数1.8~2.0, 阈值0.2~0.3',
+                style: TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+              const SizedBox(height: 8),
+              _buildParamInputRow(
+                '增强分数',
+                _keywordsScore.toString(),
+                'Boosting Score：高=灵敏，低=严格，范围 1.0~2.0',
+                (v) => setState(
+                  () => _keywordsScore = double.tryParse(v) ?? _keywordsScore,
+                ),
+              ),
+              _buildParamInputRow(
+                '触发阈值',
+                _keywordsThreshold.toString(),
+                'Trigger Threshold：高=严格，低=灵敏，范围 0.3~0.8',
+                (v) => setState(
+                  () => _keywordsThreshold =
+                      double.tryParse(v) ?? _keywordsThreshold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _buildKeywordsEditor(),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  // ========== Tab 3: 设备与安全 ==========
   Widget _buildDeviceSecurityTab() {
     final config = ConfigService.instance.config;
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        // 音频配置
-        _buildCompactSection('音频配置', Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.mic, size: 16, color: Colors.blue.shade700),
-                const SizedBox(width: 6),
-                const Expanded(
-                  child: Text('适配不同设备的麦克风特性',
-                      style: TextStyle(fontSize: 12, color: Colors.grey)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            _buildSampleRateSelector(),
-          ],
-        )),
-        const SizedBox(height: 8),
-        
-        // VAD 参数
-        _buildCompactSection('VAD 参数（语音活动检测）', Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('安静环境: 阈值0.5, 静音500ms | 嘈杂环境: 阈值0.8, 静音1000ms',
-                style: TextStyle(fontSize: 11, color: Colors.grey)),
-            const SizedBox(height: 8),
-            _buildParamInputRow('VAD 阈值', _vadThreshold.toString(), 
-                '低=灵敏，高=严格，范围 0.3~0.9',
-                (v) => setState(() => _vadThreshold = double.tryParse(v) ?? _vadThreshold)),
-            _buildParamInputRow('静音时长 (ms)', (_minSilenceDuration * 1000).round().toString(),
-                '说完后等待时间，范围 300~2000',
-                (v) => setState(() => _minSilenceDuration = (int.tryParse(v) ?? 600) / 1000)),
-            _buildParamInputRow('语音时长 (ms)', (_minSpeechDuration * 1000).round().toString(),
-                '最小有效语音长度，范围 100~600',
-                (v) => setState(() => _minSpeechDuration = (int.tryParse(v) ?? 500) / 1000)),
-          ],
-        )),
-        const SizedBox(height: 8),
-        
-        // KWS 参数
-        _buildCompactSection('KWS 参数（热词唤醒）', Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('播放期间打断: 分数1.8~2.0, 阈值0.2~0.3',
-                style: TextStyle(fontSize: 11, color: Colors.grey)),
-            const SizedBox(height: 8),
-            _buildParamInputRow('增强分数', _keywordsScore.toString(),
-                'Boosting Score：高=灵敏，低=严格，范围 1.0~2.0',
-                (v) => setState(() => _keywordsScore = double.tryParse(v) ?? _keywordsScore)),
-            _buildParamInputRow('触发阈值', _keywordsThreshold.toString(),
-                'Trigger Threshold：高=严格，低=灵敏，范围 0.3~0.8',
-                (v) => setState(() => _keywordsThreshold = double.tryParse(v) ?? _keywordsThreshold)),
-          ],
-        )),
-        const SizedBox(height: 8),
-
         // 设备信息
-        _buildCompactSection('设备信息', Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildCompactTextField(
-              _deviceIdController,
-              '设备 ID (MAC)',
-              Icons.fingerprint,
-            ),
-            const SizedBox(height: 4),
-            _buildCompactTextField(
-              _customDeviceNameController,
-              '设备名',
-              Icons.devices,
-            ),
-            const SizedBox(height: 4),
-            _buildCompactTextField(
-              _authCodeController,
-              '授权码',
-              Icons.vpn_key,
-            ),
-            const SizedBox(height: 4),
-            _buildInfoRow('客户端 ID', config.clientId),
-            const SizedBox(height: 8),
-            // 业务参数
-            _buildBusinessParamsField(),
-          ],
-        )),
+        _buildCompactSection(
+          '设备信息',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildCompactTextField(
+                _deviceIdController,
+                '设备 ID (MAC)',
+                Icons.fingerprint,
+              ),
+              const SizedBox(height: 4),
+              _buildCompactTextField(
+                _customDeviceNameController,
+                '设备名',
+                Icons.devices,
+              ),
+              const SizedBox(height: 4),
+              _buildCompactTextField(_authCodeController, '授权码', Icons.vpn_key),
+              const SizedBox(height: 4),
+              _buildInfoRow('客户端 ID', config.clientId),
+              const SizedBox(height: 8),
+              // 业务参数
+              _buildBusinessParamsField(),
+            ],
+          ),
+        ),
         const SizedBox(height: 8),
 
         // 安全设置
-        _buildCompactSection('安全设置', Column(
-          children: [
-            Row(
-              children: [
-                Icon(Icons.lock_outline, size: 16, color: Colors.orange.shade700),
-                const SizedBox(width: 6),
-                const Expanded(
-                  child: Text('管理密码用于进入设置页，默认 123456',
-                      style: TextStyle(fontSize: 12, color: Colors.grey)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _showChangePasswordDialog,
-                icon: const Icon(Icons.edit, size: 16),
-                label: const Text('修改管理密码'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+        _buildCompactSection(
+          '安全设置',
+          Column(
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 16,
+                    color: Colors.orange.shade700,
+                  ),
+                  const SizedBox(width: 6),
+                  const Expanded(
+                    child: Text(
+                      '管理密码用于进入设置页，默认 123456',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _showChangePasswordDialog,
+                  icon: const Icon(Icons.edit, size: 16),
+                  label: const Text('修改管理密码'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
                 ),
               ),
-            ),
-          ],
-        )),
+            ],
+          ),
+        ),
         const SizedBox(height: 8),
 
         // 应用信息
-        _buildCompactSection('应用信息', Column(
-          children: [
-            _buildInfoRow('应用名称', AppConstants.appName),
-            _buildInfoRow('版本', AppConstants.appVersion),
-            _buildInfoRow('包名', AppConstants.packageName),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => _handleClearCache(context),
-                icon: const Icon(Icons.cleaning_services_outlined, size: 16),
-                label: const Text('清除网页缓存'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  foregroundColor: Colors.grey.shade700,
-                  side: BorderSide(color: Colors.grey.shade400),
+        _buildCompactSection(
+          '应用信息',
+          Column(
+            children: [
+              _buildInfoRow('应用名称', AppConstants.appName),
+              _buildInfoRow('版本', AppConstants.appVersion),
+              _buildInfoRow('包名', AppConstants.packageName),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _handleClearCache(context),
+                  icon: const Icon(Icons.cleaning_services_outlined, size: 16),
+                  label: const Text('清除网页缓存'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    foregroundColor: Colors.grey.shade700,
+                    side: BorderSide(color: Colors.grey.shade400),
+                  ),
                 ),
               ),
-            ),
-          ],
-        )),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -427,12 +538,14 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         Expanded(
           child: DropdownButtonFormField<int>(
-            // ignore: deprecated_member_use
-            value: _selectedSampleRate,
+            initialValue: _selectedSampleRate,
             isDense: true,
             decoration: const InputDecoration(
               border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 10,
+              ),
             ),
             items: AudioConfig.supportedSampleRates.map((rate) {
               final isRecommended = rate == AudioConfig.opusSampleRate;
@@ -442,7 +555,9 @@ class _SettingsPageState extends State<SettingsPage>
                   isRecommended ? '$rate Hz (推荐)' : '$rate Hz',
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: isRecommended ? FontWeight.bold : FontWeight.normal,
+                    fontWeight: isRecommended
+                        ? FontWeight.bold
+                        : FontWeight.normal,
                   ),
                 ),
               );
@@ -458,11 +573,72 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
+  Widget _buildKeywordsEditor() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.record_voice_over,
+              size: 14,
+              color: Colors.blue.shade700,
+            ),
+            const SizedBox(width: 6),
+            const Expanded(
+              child: Text(
+                '热词列表（保存后重启应用生效）',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _isKeywordsLoading
+                  ? null
+                  : _restoreDefaultKeywordsToEditor,
+              icon: const Icon(Icons.restore, size: 14),
+              label: const Text('恢复默认', style: TextStyle(fontSize: 12)),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          '每行一个热词，格式：拼音序列 @中文热词',
+          style: TextStyle(fontSize: 10, color: Colors.grey),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _keywordsController,
+          enabled: !_isKeywordsLoading,
+          maxLines: 7,
+          minLines: 4,
+          style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+          decoration: InputDecoration(
+            contentPadding: const EdgeInsets.all(10),
+            border: const OutlineInputBorder(),
+            isDense: true,
+            hintText: _isKeywordsLoading
+                ? '正在加载热词...'
+                : 'x iǎo zh ì x iǎo zh ì @小智小智',
+            hintStyle: TextStyle(fontSize: 11, color: Colors.grey.shade400),
+          ),
+        ),
+      ],
+    );
+  }
+
   /// 构建参数输入行
-  Widget _buildParamInputRow(String label, String initialValue, String tip, 
-      ValueChanged<String> onChanged) {
+  Widget _buildParamInputRow(
+    String label,
+    String initialValue,
+    String tip,
+    ValueChanged<String> onChanged,
+  ) {
     final isSmall = FloatingEditOverlay.isSmallScreen(context);
-    
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -476,15 +652,22 @@ class _SettingsPageState extends State<SettingsPage>
                 ? _buildReadOnlyFieldWithOverlay(
                     label: label,
                     value: initialValue,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     onChanged: onChanged,
                   )
                 : TextFormField(
                     initialValue: initialValue,
                     style: const TextStyle(fontSize: 12),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(
-                      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
@@ -495,7 +678,11 @@ class _SettingsPageState extends State<SettingsPage>
           Tooltip(
             message: tip,
             triggerMode: TooltipTriggerMode.tap,
-            child: Icon(Icons.info_outline, size: 16, color: Colors.grey.shade500),
+            child: Icon(
+              Icons.info_outline,
+              size: 16,
+              color: Colors.grey.shade500,
+            ),
           ),
         ],
       ),
@@ -527,10 +714,7 @@ class _SettingsPageState extends State<SettingsPage>
           border: Border.all(color: Colors.grey.shade400),
           borderRadius: BorderRadius.circular(4),
         ),
-        child: Text(
-          value,
-          style: const TextStyle(fontSize: 12),
-        ),
+        child: Text(value, style: const TextStyle(fontSize: 12)),
       ),
     );
   }
@@ -544,7 +728,10 @@ class _SettingsPageState extends State<SettingsPage>
           children: [
             Icon(Icons.code, size: 14, color: Colors.blue.shade700),
             const SizedBox(width: 6),
-            const Text('业务参数 (JSON)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+            const Text(
+              '业务参数 (JSON)',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
             const Spacer(),
             IconButton(
               icon: const Icon(Icons.refresh, size: 16),
@@ -554,7 +741,9 @@ class _SettingsPageState extends State<SettingsPage>
                 final extendParams = config.extendParams;
                 if (extendParams != null && extendParams.isNotEmpty) {
                   const encoder = JsonEncoder.withIndent('  ');
-                  _businessParamsController.text = encoder.convert(extendParams);
+                  _businessParamsController.text = encoder.convert(
+                    extendParams,
+                  );
                 } else {
                   _businessParamsController.text = '{}';
                 }
@@ -567,8 +756,10 @@ class _SettingsPageState extends State<SettingsPage>
           ],
         ),
         const SizedBox(height: 4),
-        const Text('H5 通过 setVoiceParams 设置的参数会显示在此处',
-            style: TextStyle(fontSize: 10, color: Colors.grey)),
+        const Text(
+          'H5 通过 setVoiceParams 设置的参数会显示在此处',
+          style: TextStyle(fontSize: 10, color: Colors.grey),
+        ),
         const SizedBox(height: 6),
         TextField(
           controller: _businessParamsController,
@@ -587,16 +778,16 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-
-
-
   // ========== 公用组件 ==========
+
   Widget _buildCompactSection(String title, Widget child) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+        Text(
+          title,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 6),
         child,
       ],
@@ -604,9 +795,13 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   /// 构建紧凑的文本输入框
-  Widget _buildCompactTextField(TextEditingController controller, String label, IconData icon) {
+  Widget _buildCompactTextField(
+    TextEditingController controller,
+    String label,
+    IconData icon,
+  ) {
     final isSmall = FloatingEditOverlay.isSmallScreen(context);
-    
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -629,7 +824,10 @@ class _SettingsPageState extends State<SettingsPage>
                       }
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         border: Border.all(color: Colors.grey.shade400),
                         borderRadius: BorderRadius.circular(4),
@@ -640,10 +838,14 @@ class _SettingsPageState extends State<SettingsPage>
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              controller.text.isEmpty ? '点击编辑' : controller.text,
+                              controller.text.isEmpty
+                                  ? '点击编辑'
+                                  : controller.text,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: controller.text.isEmpty ? Colors.grey : Colors.black,
+                                color: controller.text.isEmpty
+                                    ? Colors.grey
+                                    : Colors.black,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -656,11 +858,17 @@ class _SettingsPageState extends State<SettingsPage>
                     controller: controller,
                     style: const TextStyle(fontSize: 12),
                     decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
                       border: const OutlineInputBorder(),
                       isDense: true,
                       prefixIcon: Icon(icon, size: 14, color: Colors.grey),
-                      prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 16),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 16,
+                      ),
                     ),
                   ),
           ),
@@ -677,12 +885,16 @@ class _SettingsPageState extends State<SettingsPage>
         children: [
           SizedBox(
             width: 80,
-            child: Text(label,
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            ),
           ),
           Expanded(
-            child: Text(value,
-                style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+            ),
           ),
         ],
       ),
@@ -699,15 +911,15 @@ class _SettingsPageState extends State<SettingsPage>
       await controller.clearCache();
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('网页缓存已清除（登录状态保留）')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('网页缓存已清除（登录状态保留）')));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('清除失败: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('清除失败: $e')));
       }
     }
   }
@@ -715,6 +927,18 @@ class _SettingsPageState extends State<SettingsPage>
   Future<void> _saveSettings() async {
     setState(() => _isLoading = true);
     try {
+      final keywordsValidation = KeywordConfigService.validateKeywordsText(
+        _keywordsController.text,
+      );
+      if (!keywordsValidation.isValid) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(keywordsValidation.errors.join('\n'))),
+          );
+        }
+        return;
+      }
+
       // 保存设备 ID
       final newDeviceId = _deviceIdController.text.trim();
       final config = ConfigService.instance.config;
@@ -723,8 +947,9 @@ class _SettingsPageState extends State<SettingsPage>
           await ConfigService.instance.setDeviceId(newDeviceId);
         } catch (e) {
           if (mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text('MAC格式错误: $e')));
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('MAC格式错误: $e')));
           }
           return;
         }
@@ -733,14 +958,15 @@ class _SettingsPageState extends State<SettingsPage>
       // 保存自定义设备名和授权码
       final newDeviceName = _customDeviceNameController.text.trim();
       if (newDeviceName != (config.customDeviceName ?? '')) {
-        await ConfigService.instance.setCustomDeviceName(newDeviceName.isEmpty ? null : newDeviceName);
+        await ConfigService.instance.setCustomDeviceName(
+          newDeviceName.isEmpty ? null : newDeviceName,
+        );
       }
-      
+
       final newAuthCode = _authCodeController.text.trim();
       if (newAuthCode.isNotEmpty && newAuthCode != config.authCode) {
         await ConfigService.instance.setAuthCode(newAuthCode);
       }
-
 
       // 保存环境
       await ConfigService.instance.setCurrentEnvironment(_selectedEnvironment);
@@ -748,15 +974,16 @@ class _SettingsPageState extends State<SettingsPage>
       // 保存各环境配置（使用 copyWith 保留 OTA 返回的 otaWsUrl/otaH5Url）
       for (final env in Environment.values) {
         final c = _envControllers[env]!;
-        final currentConfig = ConfigService.instance.config.environments.getConfig(env);
+        final currentConfig = ConfigService.instance.config.environments
+            .getConfig(env);
         final wsText = c.wsUrl.text.trim();
         final h5Text = c.h5Url.text.trim();
         final envConfig = currentConfig.copyWith(
           otaUrl: c.otaUrl.text.trim(),
           wsUrl: wsText.isEmpty ? null : wsText,
           h5Url: h5Text.isEmpty ? null : h5Text,
-          clearWsUrl: wsText.isEmpty,  // 用户清空时，真正置为 null
-          clearH5Url: h5Text.isEmpty,  // 使 OTA 推送的值能生效
+          clearWsUrl: wsText.isEmpty, // 用户清空时，真正置为 null
+          clearH5Url: h5Text.isEmpty, // 使 OTA 推送的值能生效
           // 保留 otaWsUrl 和 otaH5Url（不传参数，copyWith 会保留原值）
         );
         await ConfigService.instance.updateEnvironmentConfig(env, envConfig);
@@ -774,11 +1001,33 @@ class _SettingsPageState extends State<SettingsPage>
         keywordsScore: _keywordsScore,
         keywordsThreshold: _keywordsThreshold,
       );
-      
+
       final audioConfigChanged = newAudioConfig != oldAudioConfig;
       if (audioConfigChanged) {
         AppLogger.i('Audio config changed: $oldAudioConfig -> $newAudioConfig');
         await ConfigService.instance.updateAudioConfig(newAudioConfig);
+      }
+
+      // 保存热词列表
+      final currentKeywords = KeywordConfigService.normalizeKeywordsText(
+        await KeywordConfigService.instance.loadEditableKeywordsText(),
+      );
+      final newKeywords = KeywordConfigService.normalizeKeywordsText(
+        _keywordsController.text,
+      );
+      final defaultKeywords = await KeywordConfigService.instance
+          .loadDefaultKeywordsText();
+      final keywordsChanged = newKeywords != currentKeywords;
+
+      if (keywordsChanged) {
+        if (newKeywords == defaultKeywords) {
+          await KeywordConfigService.instance.resetToDefaultKeywords();
+        } else {
+          await KeywordConfigService.instance.saveCustomKeywordsText(
+            newKeywords,
+          );
+        }
+        _keywordsController.text = newKeywords;
       }
 
       // 保存业务参数
@@ -789,8 +1038,9 @@ class _SettingsPageState extends State<SettingsPage>
           await ConfigService.instance.replaceExtendParams(params);
         } catch (e) {
           if (mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text('JSON格式错误: $e')));
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('JSON格式错误: $e')));
           }
           return;
         }
@@ -800,18 +1050,19 @@ class _SettingsPageState extends State<SettingsPage>
 
       AppLogger.i('Settings saved');
       if (mounted) {
-        final msg = audioConfigChanged
-            ? '音频配置已更改，须重启应用生效'
+        final msg = audioConfigChanged || keywordsChanged
+            ? '语音配置已更改，须重启应用生效'
             : '配置已保存，当前环境: ${_selectedEnvironment.displayName}';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg)));
       }
     } catch (e) {
       AppLogger.e('Failed to save settings', e);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('保存失败: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('保存失败: $e')));
       }
     } finally {
       setState(() => _isLoading = false);
@@ -826,21 +1077,21 @@ class _SettingsPageState extends State<SettingsPage>
         final msg = response == null
             ? 'OTA 请求失败'
             : (response.isActivated ? '已激活，配置已更新' : '需要激活');
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(msg)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg)));
         setState(() {});
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('刷新失败: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('刷新失败: $e')));
       }
     } finally {
       setState(() => _isLoading = false);
     }
   }
-
-
 
   void _showChangePasswordDialog() {
     final currentPwd = TextEditingController();
@@ -866,7 +1117,10 @@ class _SettingsPageState extends State<SettingsPage>
               decoration: const InputDecoration(
                 labelText: '当前密码',
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -876,7 +1130,10 @@ class _SettingsPageState extends State<SettingsPage>
               decoration: const InputDecoration(
                 labelText: '新密码',
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -886,7 +1143,10 @@ class _SettingsPageState extends State<SettingsPage>
               decoration: const InputDecoration(
                 labelText: '确认新密码',
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
               ),
             ),
           ],
@@ -899,25 +1159,27 @@ class _SettingsPageState extends State<SettingsPage>
           TextButton(
             onPressed: () async {
               if (newPwd.text != confirmPwd.text) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('两次密码不一致')));
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(const SnackBar(content: Text('两次密码不一致')));
                 return;
               }
-              final isValid = await ConfigService.instance
-                  .verifyConfigPassword(currentPwd.text);
-              if (!context.mounted) return;
+              final isValid = await ConfigService.instance.verifyConfigPassword(
+                currentPwd.text,
+              );
+              if (!mounted || !ctx.mounted) return;
               if (!isValid) {
-                // ignore: use_build_context_synchronously
-                ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('当前密码错误')));
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(const SnackBar(content: Text('当前密码错误')));
                 return;
               }
               await ConfigService.instance.saveConfigPassword(newPwd.text);
-              if (!context.mounted) return;
-              if (ctx.mounted) Navigator.pop(ctx);
-              // ignore: use_build_context_synchronously
-              ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('✅ 密码已修改')));
+              if (!mounted || !ctx.mounted) return;
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(const SnackBar(content: Text('✅ 密码已修改')));
             },
             child: const Text('确定'),
           ),
