@@ -114,56 +114,67 @@ class _LoadingPageState extends State<LoadingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Logo 或应用图标（可选）
-            Icon(
-              Icons.mic,
-              size: 80,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(height: 32),
-            
-            // 应用名称
-            Text(
-              '小新',
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 24),
-            
-            // 状态提示（静态文案，不受主线程阻塞影响）
-            Text(
-              _statusText,
-              style: TextStyle(
-                fontSize: 16,
-                color: _hasError ? Colors.red : Colors.grey[600],
-              ),
-              textAlign: TextAlign.center,
-            ),
-            
-            // 错误时显示重试按钮
-            if (_hasError) ...[
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () {
-                  setState(() {
-                    _hasError = false;
-                    _statusText = '应用加载中...';
-                  });
-                  _initializeAndNavigate();
-                },
-                icon: const Icon(Icons.refresh),
-                label: const Text('重试'),
-              ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFFFF6EA),
+              Color(0xFFFDEBF4),
+              Color(0xFFECEAFF),
             ],
-          ],
+          ),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Image.asset(
+                  'assets/icon/standard.png',
+                  width: 112,
+                  height: 112,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                '布丁',
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF3C3452),
+                  letterSpacing: 2,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                _statusText,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: _hasError ? Colors.red : const Color(0xFF847B9E),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (_hasError) ...[
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _hasError = false;
+                      _statusText = '魔法准备中...';
+                    });
+                    _initializeAndNavigate();
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('重试'),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

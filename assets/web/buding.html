@@ -460,7 +460,14 @@
         XiaoXin.getState(function (ok, data) {
           if (ok && data) {
             if (data.state) setVisualState(data.state);
-            if (typeof data.kwsEnabled === 'boolean') updateKwsUI(data.kwsEnabled);
+            if (typeof data.kwsEnabled === 'boolean') {
+              updateKwsUI(data.kwsEnabled);
+              if (!data.kwsEnabled && XiaoXin.startKws) {
+                XiaoXin.startKws();
+              }
+            }
+          } else if (XiaoXin.startKws) {
+            XiaoXin.startKws();
           }
         });
       } catch (e) {}

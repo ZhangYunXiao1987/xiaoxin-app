@@ -120,3 +120,5 @@ flutter:
     - assets/sounds/
     # H5 资源
     - assets/web/
+    # 应用图标
+    - assets/icon/standard.png

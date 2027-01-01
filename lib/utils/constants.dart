@@ -99,7 +99,7 @@ class AppConstants {
   // - 1.5：平衡模式
   // - 2.0：高灵敏模式（容易误触）
   // 播放期间打断建议保持高灵敏度 (1.8 ~ 2.0)
-  static const double keywordsScore = 1.0;
+  static const double keywordsScore = 1.5;
   
   // 热词检测触发阈值（Trigger Threshold）：概率阈值
   // - 值越高：越严格（概率要求越接近 1.0）
@@ -108,7 +108,7 @@ class AppConstants {
   // - 0.3 ~ 0.4：灵敏
   // - 0.5 ~ 0.6：推荐
   // - 0.7 ~ 0.8：严格
-  static const double keywordsThreshold = 0.5;
+  static const double keywordsThreshold = 0.3;
 
   /// 超时设置
   static const int connectionTimeoutSeconds = 10;
