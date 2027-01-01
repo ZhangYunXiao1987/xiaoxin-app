@@ -70,8 +70,8 @@ class _LoadingPageState extends State<LoadingPage> {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
             // 📌 切换目标页：H5ContainerPage (生产) 或 DemoNativePage (调试)
-            //builder: (_) => const H5ContainerPage(),
-            builder: (_) => const DemoNativePage(),
+            builder: (_) => const H5ContainerPage(),
+            //builder: (_) => const DemoNativePage(),
           ),
         );
       }

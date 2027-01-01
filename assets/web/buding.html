@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>布丁 · 魔法小精灵</title>
+  <style>
+    :root {
+      --bg-a: #fff6ea;
+      --bg-b: #fdebf4;
+      --bg-c: #eceaff;
+      --ink: #3c3452;
+      --muted: #847b9e;
+      --card: rgba(255, 255, 255, 0.78);
+      --accent: #ff8fb1;
+      --accent-2: #8c7dff;
+      --mint: #5cd6b8;
+      --shadow: 0 18px 42px rgba(108, 92, 168, 0.16);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 15% 18%, rgba(255, 212, 152, 0.45), transparent 36%),
+        radial-gradient(circle at 86% 20%, rgba(196, 182, 255, 0.48), transparent 38%),
+        radial-gradient(circle at 50% 90%, rgba(255, 184, 212, 0.42), transparent 42%),
+        linear-gradient(155deg, var(--bg-a), var(--bg-b) 50%, var(--bg-c));
+      user-select: none;
+    }
+
+    .sparkles {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .sparkle {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.78);
+      box-shadow: 0 0 16px rgba(255, 255, 255, 0.9);
+      animation: floatUp 8s ease-in-out infinite;
+    }
+    @keyframes floatUp {
+      0%, 100% { transform: translateY(0) scale(0.9); opacity: 0.45; }
+      50% { transform: translateY(-22px) scale(1.15); opacity: 0.95; }
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: calc(env(safe-area-inset-top, 10px) + 12px) 22px calc(env(safe-area-inset-bottom, 12px) + 18px);
+      gap: 14px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .clock-wrap {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+    .clock {
+      font-size: clamp(26px, 4.5vw, 38px);
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: var(--ink);
+    }
+    .date-line {
+      margin-top: 3px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--card);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 6px 18px rgba(108, 92, 168, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #c8c1dc;
+      transition: background 0.25s, box-shadow 0.25s;
+    }
+    .dot.on {
+      background: var(--mint);
+      box-shadow: 0 0 0 4px rgba(92, 214, 184, 0.25);
+    }
+    .dot.warn {
+      background: #ffad5e;
+      box-shadow: 0 0 0 4px rgba(255, 173, 94, 0.25);
+    }
+
+    .stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .buding-btn {
+      position: relative;
+      width: clamp(190px, 38vmin, 270px);
+      height: clamp(190px, 38vmin, 270px);
+      border: none;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .halo {
+      position: absolute;
+      inset: -14px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(140, 125, 255, 0.28), rgba(255, 143, 177, 0.14) 55%, transparent 72%);
+      opacity: 0.7;
+      transform: scale(0.96);
+      transition: transform 0.35s ease, opacity 0.35s ease;
+    }
+    .buding-svg {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      filter: drop-shadow(0 20px 26px rgba(132, 108, 198, 0.22));
+      animation: bob 3.8s ease-in-out infinite;
+      transform-origin: center bottom;
+    }
+    @keyframes bob {
+      0%, 100% { transform: translateY(0) rotate(-1deg); }
+      50% { transform: translateY(-10px) rotate(1deg); }
+    }
+    .eye-lid {
+      transform-origin: center;
+      animation: blink 4.8s ease-in-out infinite;
+    }
+    @keyframes blink {
+      0%, 44%, 48%, 100% { transform: scaleY(1); }
+      46% { transform: scaleY(0.12); }
+    }
+
+    /* 状态动画 */
+    body[data-state="listening"] .halo {
+      opacity: 1;
+      transform: scale(1.12);
+      animation: pulse 1.25s ease-in-out infinite;
+    }
+    body[data-state="thinking"] .buding-svg {
+      animation: wobble 1.2s ease-in-out infinite;
+    }
+    body[data-state="speaking"] .halo {
+      opacity: 1;
+      background: radial-gradient(circle, rgba(255, 143, 177, 0.42), rgba(140, 125, 255, 0.18) 58%, transparent 74%);
+      animation: pulse 0.85s ease-in-out infinite;
+    }
+    body[data-state="speaking"] .mouth-idle { opacity: 0; }
+    body[data-state="speaking"] .mouth-talk {
+      opacity: 1;
+      animation: talk 0.34s ease-in-out infinite alternate;
+      transform-origin: 120px 154px;
+    }
+    .mouth-talk { opacity: 0; }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1.0); opacity: 0.72; }
+      50% { transform: scale(1.18); opacity: 1; }
+    }
+    @keyframes wobble {
+      0%, 100% { transform: translateY(-4px) rotate(-3.5deg); }
+      50% { transform: translateY(-8px) rotate(3.5deg); }
+    }
+    @keyframes talk {
+      0% { transform: scaleY(0.55) scaleX(0.92); }
+      100% { transform: scaleY(1.22) scaleX(1.06); }
+    }
+
+    .status-chip {
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.82);
+      box-shadow: 0 8px 20px rgba(108, 92, 168, 0.1);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--accent-2);
+    }
+
+    .bubble-box {
+      width: min(760px, 100%);
+      background: var(--card);
+      backdrop-filter: blur(16px);
+      border-radius: 26px;
+      padding: 18px 22px;
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .user-said {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      min-height: 18px;
+    }
+    .ai-said {
+      font-size: clamp(18px, 2.8vw, 24px);
+      line-height: 1.45;
+      font-weight: 700;
+      color: var(--ink);
+      min-height: 34px;
+      word-break: break-word;
+    }
+
+    .hint-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .hint-tag {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.62);
+      color: var(--ink);
+    }
+
+    /* 横屏自适应 */
+    @media (orientation: landscape) and (max-height: 540px) {
+      .app { padding: 12px 26px 14px; gap: 10px; }
+      .stage {
+        flex-direction: row;
+        justify-content: space-evenly;
+        gap: 24px;
+      }
+      .left-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        flex: 0 0 auto;
+      }
+      .right-col {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 12px;
+      }
+      .buding-btn {
+        width: clamp(150px, 52vh, 220px);
+        height: clamp(150px, 52vh, 220px);
+      }
+      .bubble-box { text-align: left; padding: 16px 22px; }
+      .hint-bar { justify-content: flex-start; }
+    }
+    @media (orientation: portrait), (min-height: 541px) {
+      .left-col, .right-col {
+        display: contents;
+      }
+    }
+  </style>
+</head>
+<body data-state="idle">
+  <div class="sparkles" aria-hidden="true">
+    <span class="sparkle" style="left:10%;top:22%;animation-delay:0s;"></span>
+    <span class="sparkle" style="left:82%;top:16%;width:14px;height:14px;animation-delay:1.6s;"></span>
+    <span class="sparkle" style="left:24%;top:72%;width:8px;height:8px;animation-delay:2.8s;"></span>
+    <span class="sparkle" style="left:76%;top:66%;width:12px;height:12px;animation-delay:0.9s;"></span>
+    <span class="sparkle" style="left:52%;top:12%;width:7px;height:7px;animation-delay:3.4s;"></span>
+  </div>
+
+  <main class="app">
+    <header class="topbar">
+      <div class="clock-wrap">
+        <div class="clock" id="clock">--:--</div>
+        <div class="date-line" id="dateLine">魔法小精灵 · 布丁</div>
+      </div>
+      <div class="top-actions">
+        <button class="pill" id="kwsBtn" type="button" onclick="toggleKws()">
+          <span class="dot" id="kwsDot"></span>
+          <span id="kwsText">唤醒监听</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="stage">
+      <div class="left-col">
+        <button class="buding-btn" type="button" aria-label="点击和布丁聊天" onclick="toggleVoice()">
+          <div class="halo"></div>
+          <svg class="buding-svg" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="puddingBody" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#fff8d6"/>
+                <stop offset="55%" stop-color="#ffe7a8"/>
+                <stop offset="100%" stop-color="#ffd08f"/>
+              </linearGradient>
+              <linearGradient id="caramelCap" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#c993ff"/>
+                <stop offset="100%" stop-color="#ff8fb1"/>
+              </linearGradient>
+            </defs>
+
+            <!-- 小耳朵/魔法星角 -->
+            <circle cx="56" cy="96" r="18" fill="#ffd99a"/>
+            <circle cx="184" cy="96" r="18" fill="#ffd99a"/>
+            <circle cx="56" cy="96" r="9" fill="#ffb8ce"/>
+            <circle cx="184" cy="96" r="9" fill="#ffb8ce"/>
+
+            <!-- 软萌身体 -->
+            <path d="M52 132 C52 72 82 48 120 48 C158 48 188 72 188 132 C194 176 172 204 120 204 C68 204 46 176 52 132 Z" fill="url(#puddingBody)"/>
+
+            <!-- 魔法布丁帽顶 -->
+            <path d="M58 106 C64 60 88 42 120 42 C152 42 176 60 182 106 C172 118 158 98 145 112 C133 124 122 102 108 114 C94 126 84 102 72 114 C64 120 60 112 58 106 Z" fill="url(#caramelCap)"/>
+
+            <!-- 顶部小星星 -->
+            <path d="M120 14 L125 27 L139 27 L128 35 L132 48 L120 40 L108 48 L112 35 L101 27 L115 27 Z" fill="#ffe169" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+
+            <!-- 腮红 -->
+            <ellipse cx="78" cy="148" rx="14" ry="9" fill="#ff9eb8" opacity="0.58"/>
+            <ellipse cx="162" cy="148" rx="14" ry="9" fill="#ff9eb8" opacity="0.58"/>
+
+            <!-- 大眼睛 -->
+            <g class="eye-lid">
+              <ellipse cx="92" cy="130" rx="13" ry="16" fill="#3c3452"/>
+              <circle cx="96" cy="124" r="5" fill="#fff"/>
+              <circle cx="88" cy="136" r="2.4" fill="#fff" opacity="0.8"/>
+
+              <ellipse cx="148" cy="130" rx="13" ry="16" fill="#3c3452"/>
+              <circle cx="152" cy="124" r="5" fill="#fff"/>
+              <circle cx="144" cy="136" r="2.4" fill="#fff" opacity="0.8"/>
+            </g>
+
+            <!-- 微笑嘴巴（待机） -->
+            <path class="mouth-idle" d="M107 154 Q120 166 133 154" fill="none" stroke="#3c3452" stroke-width="5" stroke-linecap="round"/>
+
+            <!-- 说话嘴巴（播报时动画） -->
+            <ellipse class="mouth-talk" cx="120" cy="156" rx="12" ry="10" fill="#ff6b98" stroke="#3c3452" stroke-width="3"/>
+          </svg>
+        </button>
+        <div class="status-chip" id="statusChip">喊“布丁布丁”或点我聊聊</div>
+      </div>
+
+      <div class="right-col">
+        <div class="bubble-box">
+          <div class="user-said" id="userSaid"></div>
+          <div class="ai-said" id="aiSaid">嗨！我是布丁，今天有什么好玩的小秘密想告诉我吗？</div>
+        </div>
+        <div class="hint-bar">
+          <span class="hint-tag">喊「布丁布丁」</span>
+          <span class="hint-tag">或「小新小新」</span>
+          <span class="hint-tag">点布丁也能直接说</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const AppState = {
+      connected: false,
+      sessionState: 'idle',
+      kwsEnabled: false,
+      isVoiceActive: false,
+      aiText: ''
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      $('clock').textContent = `${hh}:${mm}`;
+      $('dateLine').textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${weeks[now.getDay()]} · 布丁陪你`;
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    function setVisualState(state) {
+      const map = {
+        idle: { attr: 'idle', text: '喊“布丁布丁”或点我聊聊' },
+        listening: { attr: 'listening', text: '我在认真听你说呢…' },
+        connecting: { attr: 'thinking', text: '魔法连接中…' },
+        thinking: { attr: 'thinking', text: '让我想个超酷的回答…' },
+        speaking: { attr: 'speaking', text: '布丁正在说话' }
+      };
+      const hit = map[state] || map.idle;
+      AppState.sessionState = state;
+      AppState.isVoiceActive = state === 'listening' || state === 'speaking' || state === 'thinking';
+      document.body.setAttribute('data-state', hit.attr);
+      $('statusChip').textContent = hit.text;
+    }
+
+    function updateKwsUI(enabled) {
+      AppState.kwsEnabled = !!enabled;
+      const dot = $('kwsDot');
+      dot.className = 'dot ' + (enabled ? 'on' : '');
+      $('kwsText').textContent = enabled ? '唤醒已开' : '唤醒已关';
+    }
+
+    function waitForBridge() {
+      if (window.XiaoXin) {
+        onBridgeReady();
+      } else {
+        window.addEventListener('xiaoxin:ready', onBridgeReady);
+        window.onXiaoXinReady = onBridgeReady;
+        $('kwsDot').className = 'dot warn';
+        $('kwsText').textContent = '预览模式';
+      }
+    }
+
+    function onBridgeReady() {
+      AppState.connected = true;
+      try {
+        XiaoXin.getState(function (ok, data) {
+          if (ok && data) {
+            if (data.state) setVisualState(data.state);
+            if (typeof data.kwsEnabled === 'boolean') updateKwsUI(data.kwsEnabled);
+          }
+        });
+      } catch (e) {}
+
+      XiaoXin.on('onStateChange', function (data) {
+        if (data && data.state) setVisualState(data.state);
+      });
+      XiaoXin.on('onKwsStateChange', function (data) {
+        if (data && typeof data.enabled === 'boolean') updateKwsUI(data.enabled);
+      });
+      XiaoXin.on('onSttText', function (data) {
+        const text = (data && (data.text || data.content)) || '';
+        if (text) $('userSaid').textContent = `你：${text}`;
+      });
+      XiaoXin.on('onTtsStart', function () {
+        AppState.aiText = '';
+        setVisualState('speaking');
+      });
+      XiaoXin.on('onTtsSentence', function (data) {
+        const text = (data && (data.text || data.sentence)) || '';
+        if (text) {
+          AppState.aiText += text;
+          $('aiSaid').textContent = AppState.aiText;
+        }
+      });
+      XiaoXin.on('onTtsStop', function () {
+        setVisualState('idle');
+      });
+    }
+
+    function toggleKws() {
+      if (!window.XiaoXin) return;
+      if (AppState.kwsEnabled) XiaoXin.stopKws();
+      else XiaoXin.startKws();
+    }
+
+    function toggleVoice() {
+      if (!window.XiaoXin) {
+        const next = AppState.sessionState === 'speaking' ? 'idle' : 'speaking';
+        setVisualState(next);
+        $('aiSaid').textContent = next === 'speaking'
+          ? '哇，魔法测试成功！接进小新后我就能边眨眼边陪你聊啦～'
+          : '喊“布丁布丁”或者再点我一下，就能跟我说话哦！';
+        return;
+      }
+      if (AppState.isVoiceActive) {
+        XiaoXin.stopVoice();
+      } else {
+        AppState.aiText = '';
+        $('userSaid').textContent = '';
+        XiaoXin.startVoice({});
+      }
+    }
+
+    waitForBridge();
+  </script>
+</body>
+</html>

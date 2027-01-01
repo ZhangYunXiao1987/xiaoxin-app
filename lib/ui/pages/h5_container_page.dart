@@ -60,12 +60,11 @@ class _H5ContainerPageState extends State<H5ContainerPage> {
 
   /// 获取要加载的 URL
   String get _targetUrl {
-    // 优先使用传入的 URL，否则从配置获取
+    // 优先使用传入的 URL，否则默认加载内置离线「布丁」皮肤
     if (widget.url != null && widget.url!.isNotEmpty) {
       return widget.url!;
     }
-    // 从配置获取默认 H5 首页 URL
-    return ConfigService.instance.h5HomeUrl;
+    return 'assets/web/buding.html';
   }
 
   @override
